@@ -1,0 +1,8 @@
+---
+# Monitoring stack only
+- name: Deploy Monitoring Stack
+  hosts: monitoring_servers
+  become: yes
+  roles:
+    - docker
+    - monitoring

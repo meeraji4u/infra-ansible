@@ -1,0 +1,57 @@
+---
+- name: Update apt cache
+  apt:
+    update_cache: yes
+    cache_valid_time: 3600
+  when: ansible_os_family == "Debian"
+
+- name: Update yum cache
+  yum:
+    update_cache: yes
+  when: ansible_os_family == "RedHat"
+
+- name: Install required packages (Debian)
+  apt:
+    name:
+      - curl
+      - wget
+      - git
+      - nano
+      - net-tools
+      - netcat-openbsd
+      - ca-certificates
+      - gnupg
+    state: present
+  when: ansible_os_family == "Debian"
+
+- name: Install required packages (RedHat)
+  yum:
+    name:
+      - curl
+      - wget
+      - git
+      - nano
+      - net-tools
+      - nc
+      - ca-certificates
+    state: present
+  when: ansible_os_family == "RedHat"
+
+- name: Install Docker
+  shell: curl -fsSL https://get.docker.com | sh
+  args:
+    creates: /usr/bin/docker
+
+- name: Start and enable Docker
+  systemd:
+    name: docker
+    state: started
+    enabled: yes
+
+- name: Verify Docker is running
+  command: docker --version
+  register: docker_version
+
+- name: Show Docker version
+  debug:
+    msg: "{{ docker_version.stdout }}"

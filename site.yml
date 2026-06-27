@@ -1,0 +1,9 @@
+---
+# Full deployment — PACS + Monitoring
+- name: Deploy Full Hospital Infrastructure
+  hosts: pacs_servers
+  become: yes
+  roles:
+    - docker
+    - pacs
+    - monitoring

@@ -1,0 +1,64 @@
+---
+- name: Create PACS directories
+  file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - /opt/pacs
+    - /opt/pacs/data/pacs-storage
+    - /opt/pacs/data/db-storage
+    - /opt/pacs/data/ldap-storage
+    - /opt/pacs/backups
+
+- name: Clone pacs-deploy-kit from GitHub
+  git:
+    repo: https://github.com/meeraji4u/pacs-deploy-kit.git
+    dest: /opt/pacs
+    force: yes
+
+- name: Create .env from template
+  template:
+    src: pacs.env.j2
+    dest: /opt/pacs/.env
+    mode: '0600'
+
+- name: Start PACS stack
+  community.docker.docker_compose_v2:
+    project_src: /opt/pacs
+    state: present
+
+- name: Wait for dcm4chee to start
+  wait_for:
+    port: "{{ arc_http_port | default(8080) }}"
+    host: localhost
+    delay: 30
+    timeout: 180
+
+- name: Verify DICOM port
+  wait_for:
+    port: "{{ arc_dicom_port | default(11112) }}"
+    host: localhost
+    timeout: 30
+
+- name: Verify HL7 port
+  wait_for:
+    port: "{{ arc_hl7_port | default(2575) }}"
+    host: localhost
+    timeout: 30
+
+- name: Verify OHIF viewer
+  wait_for:
+    port: "{{ ohif_port | default(4010) }}"
+    host: localhost
+    timeout: 30
+
+- name: Show deployment status
+  command: docker compose ps
+  args:
+    chdir: /opt/pacs
+  register: pacs_status
+
+- name: Display PACS status
+  debug:
+    msg: "{{ pacs_status.stdout }}"

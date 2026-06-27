@@ -1,0 +1,124 @@
+---
+- name: Create monitoring directories
+  file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - /opt/monitoring
+    - /opt/monitoring/prometheus
+
+- name: Create Prometheus config
+  copy:
+    dest: /opt/monitoring/prometheus/prometheus.yml
+    content: |
+      global:
+        scrape_interval: 15s
+        evaluation_interval: 15s
+
+      scrape_configs:
+        - job_name: 'prometheus'
+          static_configs:
+            - targets: ['localhost:9090']
+
+        - job_name: 'node-exporter'
+          static_configs:
+            - targets: ['node-exporter:9100']
+
+        - job_name: 'cadvisor'
+          static_configs:
+            - targets: ['cadvisor:8080']
+
+        - job_name: 'blackbox-http'
+          metrics_path: /probe
+          params:
+            module: [http_2xx]
+          static_configs:
+            - targets:
+                - http://localhost:8080/dcm4chee-arc/ui2/
+                - http://localhost:4010
+          relabel_configs:
+            - source_labels: [__address__]
+              target_label: __param_target
+            - source_labels: [__param_target]
+              target_label: instance
+            - target_label: __address__
+              replacement: blackbox:9115
+
+- name: Create monitoring docker-compose
+  copy:
+    dest: /opt/monitoring/docker-compose.yml
+    content: |
+      services:
+        prometheus:
+          image: prom/prometheus:latest
+          container_name: prometheus
+          restart: unless-stopped
+          ports:
+            - "9090:9090"
+          volumes:
+            - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+            - prometheus-data:/prometheus
+
+        grafana:
+          image: grafana/grafana:latest
+          container_name: grafana
+          restart: unless-stopped
+          ports:
+            - "3000:3000"
+          environment:
+            GF_SECURITY_ADMIN_PASSWORD: "{{ grafana_password | default('admin') }}"
+          volumes:
+            - grafana-data:/var/lib/grafana
+
+        node-exporter:
+          image: prom/node-exporter:latest
+          container_name: node-exporter
+          restart: unless-stopped
+          ports:
+            - "9100:9100"
+
+        cadvisor:
+          image: gcr.io/cadvisor/cadvisor:latest
+          container_name: cadvisor
+          restart: unless-stopped
+          ports:
+            - "9101:8080"
+          volumes:
+            - /:/rootfs:ro
+            - /var/run:/var/run:ro
+            - /sys:/sys:ro
+            - /var/lib/docker/:/var/lib/docker:ro
+
+        blackbox:
+          image: prom/blackbox-exporter:latest
+          container_name: blackbox
+          restart: unless-stopped
+          ports:
+            - "9115:9115"
+
+        loki:
+          image: grafana/loki:latest
+          container_name: loki
+          restart: unless-stopped
+          ports:
+            - "3100:3100"
+
+      volumes:
+        prometheus-data:
+        grafana-data:
+
+- name: Start monitoring stack
+  community.docker.docker_compose_v2:
+    project_src: /opt/monitoring
+    state: present
+
+- name: Verify Grafana is running
+  wait_for:
+    port: 3000
+    host: localhost
+    timeout: 60
+
+- name: Show monitoring status
+  debug:
+    msg: "Grafana: http://{{ ansible_default_ipv4.address }}:3000 (admin/{{ grafana_password | default('admin') }})"

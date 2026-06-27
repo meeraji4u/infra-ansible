@@ -1,0 +1,22 @@
+---
+# PACS only deployment
+- name: Deploy PACS Stack
+  hosts: pacs_servers
+  become: yes
+  vars_prompt:
+    - name: postgres_password
+      prompt: "Enter PostgreSQL password"
+      private: yes
+    - name: ldap_admin_password
+      prompt: "Enter LDAP admin password"
+      private: yes
+    - name: arc_aet
+      prompt: "Enter DICOM AET name"
+      default: "DCM4CHEE"
+      private: no
+    - name: arc_hostname
+      prompt: "Enter server IP or hostname"
+      private: no
+  roles:
+    - docker
+    - pacs
